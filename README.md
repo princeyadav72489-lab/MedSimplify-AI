@@ -10,13 +10,13 @@ English / Hindi / Marathi, report-grounded Q&A, and trend charts across reports.
 ## Pipeline
 
 ```
-PDF/Image -> PyMuPDF text (or OpenCV + Tesseract OCR) -> regex parser (test, value, unit, range)
+PDF/Image -> PyMuPDF text (or RapidOCR for scans) -> regex parser (test, value, unit, range)
  -> range analyzer -> Gemini explanation + guardrails -> SQLite -> Streamlit dashboard / Plotly trends
 ```
 
 ## Handwritten notes (optional path)
 
-Choose **Handwritten note / photo** when uploading. Tesseract cannot read handwriting, so this path sends
+Choose **Handwritten note / photo** when uploading. Local OCR cannot read handwriting, so this path sends
 the image to **Google Gemini vision** (needs `GEMINI_API_KEY`). Safeguards:
 
 - Explicit consent is required (enforced by the API, not just the UI). The whole image leaves your
@@ -31,8 +31,10 @@ the image to **Google Gemini vision** (needs `GEMINI_API_KEY`). Safeguards:
 ```powershell
 uv sync
 Copy-Item .env.example .env        # then set GEMINI_API_KEY
-winget install UB-Mannheim.TesseractOCR   # only needed for scanned PDFs / images
 ```
+
+Scanned PDFs/images are read with RapidOCR (pure pip, models bundled, runs offline; nothing else to
+install). Tesseract is used only as an optional fallback if RapidOCR fails.
 
 Without `GEMINI_API_KEY` the app still works using deterministic template explanations.
 
