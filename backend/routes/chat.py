@@ -6,6 +6,7 @@ from backend.database.db import get_db
 from backend.database.models import ChatMessage, Report, User
 from backend.database.schemas import AskIn, AskOut, ChatMessageOut
 from backend.services import llm_service
+from backend.utils import i18n
 
 router = APIRouter()
 
@@ -42,7 +43,14 @@ def chat(user_id: int, payload: AskIn, db: Session = Depends(get_db)) -> AskOut:
     reports = list(db.scalars(select(Report).where(Report.user_id == user_id)))
     turns = [(m.role, m.text) for m in _messages(db, user_id)]
 
-    answer, source = llm_service.answer_history(reports, payload.question, turns, payload.language)
+    if reports and not any(r.verified and r.results for r in reports):
+        # Reports exist but none is confirmed yet (OCR / handwriting): say so instead of
+        # answering "not in your report", which would look like a bug.
+        answer, source = i18n.VERIFY_FIRST[payload.language], "fallback"
+    else:
+        answer, source = llm_service.answer_history(
+            reports, payload.question, turns, payload.language
+        )
 
     db.add(ChatMessage(user_id=user_id, role="user", text=payload.question))
     db.add(ChatMessage(user_id=user_id, role="assistant", text=answer, source=source))

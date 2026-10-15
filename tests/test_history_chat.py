@@ -80,15 +80,23 @@ def test_chat_llm_answer_validated_and_uses_history(client, user_id, monkeypatch
         return "Your HbA1c was 7.2 in the report dated 2026-01-10."
 
     monkeypatch.setattr(llm_service, "_call_gemini", fake)
-    r = client.post(
-        f"/users/{user_id}/chat", json={"question": "HbA1c?", "language": "en"}
-    ).json()
+    r = client.post(f"/users/{user_id}/chat", json={"question": "HbA1c?", "language": "en"}).json()
     assert r["source"] == "ai" and "7.2" in r["answer"]
     assert "2026-01-10" in seen["prompt"]
 
     # invented number or a diagnosis is rejected and replaced by the deterministic answer
     monkeypatch.setattr(llm_service, "_call_gemini", lambda p: "You have diabetes, HbA1c 9.9")
-    r = client.post(
-        f"/users/{user_id}/chat", json={"question": "HbA1c?", "language": "en"}
-    ).json()
+    r = client.post(f"/users/{user_id}/chat", json={"question": "HbA1c?", "language": "en"}).json()
     assert r["source"] == "fallback" and "9.9" not in r["answer"]
+
+
+def test_chat_asks_to_confirm_when_only_unconfirmed_reports(client, user_id):
+    from backend.database.db import SessionLocal
+    from backend.database.models import Report
+
+    body = _report(client, user_id, "Sample Collected on: 10/01/2026", "7.2")
+    with SessionLocal() as db:
+        db.get(Report, body["report_id"]).verified = False
+        db.commit()
+    r = client.post(f"/users/{user_id}/chat", json={"question": "HbA1c?", "language": "en"}).json()
+    assert "confirm" in r["answer"].lower() and "7.2" not in r["answer"]
