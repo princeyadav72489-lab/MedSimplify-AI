@@ -1,0 +1,14 @@
+[theme]
+base = "light"
+primaryColor = "#0F5E5A"
+backgroundColor = "#F7F4EC"
+secondaryBackgroundColor = "#EFEADD"
+textColor = "#18302F"
+font = "sans serif"
+
+[server]
+maxUploadSize = 10
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
