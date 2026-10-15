@@ -4,7 +4,14 @@ from sqlalchemy.orm import Session
 
 from backend.database.db import get_db
 from backend.database.models import Report, TestResult, User
-from backend.database.schemas import ComparisonOut, HistoryItem, SeriesPoint
+from backend.database.schemas import (
+    ComparisonOut,
+    HistoryItem,
+    Language,
+    OverviewOut,
+    SeriesPoint,
+)
+from backend.services import summary_service
 
 router = APIRouter()
 
@@ -72,3 +79,11 @@ def comparison(user_id: int, test_name: str, db: Session = Depends(get_db)) -> C
             for t, d in rows
         ],
     )  # fmt: skip
+
+
+@router.get("/users/{user_id}/overview", response_model=OverviewOut)
+def overview(user_id: int, language: Language = "en", db: Session = Depends(get_db)) -> OverviewOut:
+    """Short, deterministic summary of everything a client has saved, with latest-vs-previous."""
+    _require_user(db, user_id)
+    reports = list(db.scalars(select(Report).where(Report.user_id == user_id)))
+    return summary_service.history_overview(reports, language)

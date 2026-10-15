@@ -60,6 +60,7 @@ table.lab td.rng, table.lab td.unit { color:var(--muted); font-variant-numeric: 
 .tablewrap { overflow-x:auto; }
 
 .explain { white-space:pre-wrap; line-height:1.65; font-size:1rem; }
+.glance p { margin:0; font-size:1.02rem; line-height:1.6; color:var(--ink); }
 .note { background:#FFF6DD; border:1px solid #EBD79A; color:#6B5410; border-radius:12px; padding:.6rem .9rem; font-size:.9rem; margin-bottom:.8rem; }
 .disclaimer { margin:2.4rem 0 .5rem; padding-top:1rem; border-top:1px solid var(--line); color:var(--muted); font-size:.82rem; text-align:center; }
 

@@ -14,7 +14,13 @@ from backend.database.schemas import (
     ResultIn,
     ResultsUpdateIn,
 )
-from backend.services import document_service, llm_service, parser_service, vision_service
+from backend.services import (
+    document_service,
+    llm_service,
+    parser_service,
+    summary_service,
+    vision_service,
+)
 from backend.services.ocr_service import OCRUnavailable
 from backend.services.range_service import analyze_range
 from backend.utils import i18n
@@ -128,6 +134,7 @@ def analyze_report(payload: AnalyzeIn, db: Session = Depends(get_db)) -> Analyze
     return AnalyzeOut(
         report_id=report.report_id, report_date=report.report_date, language=lang,
         results=report.results, summary_explanation=text, explanation_source=source,
+        short_summary=summary_service.report_summary(report.results, lang),
         source=report.source, verified=report.verified, disclaimer=i18n.DISCLAIMER[lang],
     )  # fmt: skip
 

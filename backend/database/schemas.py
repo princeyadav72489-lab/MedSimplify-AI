@@ -62,6 +62,7 @@ class AnalyzeOut(BaseModel):
     language: Language
     results: list[ResultOut]
     summary_explanation: str
+    short_summary: str = ""
     explanation_source: Literal["ai", "fallback", "none"]
     notice: str | None = None
     source: Literal["printed", "handwritten"] = "printed"
@@ -110,3 +111,34 @@ class SeriesPoint(BaseModel):
 class ComparisonOut(BaseModel):
     test_name: str
     series: list[SeriesPoint]
+
+
+class ChatMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    role: Literal["user", "assistant"]
+    text: str
+    source: Literal["ai", "fallback"] | None = None
+    created_at: datetime
+
+
+class TestChange(BaseModel):
+    __test__ = False
+
+    test_name: str
+    unit: str | None
+    readings: int
+    latest_date: date
+    latest_value: float
+    latest_status: str
+    previous_value: float | None
+    change: Literal["up", "down", "same", "new"]
+
+
+class OverviewOut(BaseModel):
+    report_count: int
+    confirmed_count: int
+    first_date: date | None
+    last_date: date | None
+    summary: str
+    tests: list[TestChange]

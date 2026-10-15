@@ -66,3 +66,18 @@ class TestResult(Base):
     status: Mapped[str] = mapped_column(String(40), nullable=False)
 
     report: Mapped[Report] = relationship(back_populates="results")
+
+
+class ChatMessage(Base):
+    """One turn of a user's history-wide chat, kept so the conversation survives refreshes."""
+
+    __tablename__ = "chat_messages"
+
+    message_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(10), nullable=False)  # "user" | "assistant"
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str | None] = mapped_column(String(10), nullable=True)  # "ai" | "fallback"
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)

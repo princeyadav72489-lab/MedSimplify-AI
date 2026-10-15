@@ -30,7 +30,7 @@ def _call(method: str, path: str, **kwargs: Any) -> Any:
         if isinstance(detail, list):  # pydantic validation errors
             detail = "; ".join(str(d.get("msg", d)) for d in detail)
         raise ApiError(str(detail))
-    return resp.json()
+    return None if resp.status_code == 204 else resp.json()
 
 
 def create_user(full_name: str, email: str) -> dict:
@@ -83,3 +83,21 @@ def tracked_tests(user_id: int) -> list[str]:
 
 def comparison(user_id: int, test_name: str) -> dict:
     return _call("GET", "/reports/comparison", params={"user_id": user_id, "test_name": test_name})
+
+
+def overview(user_id: int, language: str) -> dict:
+    return _call("GET", f"/users/{user_id}/overview", params={"language": language})
+
+
+def chat_history(user_id: int) -> list[dict]:
+    return _call("GET", f"/users/{user_id}/chat")
+
+
+def chat(user_id: int, question: str, language: str) -> dict:
+    return _call(
+        "POST", f"/users/{user_id}/chat", json={"question": question, "language": language}
+    )
+
+
+def clear_chat(user_id: int) -> None:
+    _call("DELETE", f"/users/{user_id}/chat")

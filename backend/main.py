@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database.db import init_db
-from backend.routes import analysis, history, qa, upload
+from backend.routes import analysis, chat, history, qa, upload
 
 
 @asynccontextmanager
@@ -27,7 +27,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (upload, analysis, qa, history):
+for module in (upload, analysis, qa, history, chat):
     app.include_router(module.router)
 
 

@@ -10,9 +10,9 @@ import re
 from typing import Literal
 
 from backend.config import get_settings
-from backend.database.models import TestResult
+from backend.database.models import Report, TestResult
 from backend.services.range_service import UNKNOWN, range_text
-from backend.utils import i18n
+from backend.utils import i18n, i18n_summary
 from backend.utils.guardrails import scrub_pii, validate_output
 from backend.utils.retry import call_with_fallback
 
@@ -63,6 +63,31 @@ Answer the question using ONLY the report data above. If the report does not con
 reply exactly: "{not_found}"
 Respond in {language}. Keep the answer short.
 """
+
+HISTORY_QA_PROMPT = """\
+<reports>
+{context}
+</reports>
+
+<conversation>
+{conversation}
+</conversation>
+
+<question>
+{question}
+</question>
+
+Instruction:
+You are a chatbot answering about the user's saved lab reports, listed above by report date
+(oldest first). Answer using ONLY this data. You may compare values across dates and say whether a
+value went up, went down or stayed the same; do not say what a change means medically and do not
+name any disease. If a test appears in only one report, say that only one value is on record, so
+no change can be shown. If the data does not contain the answer, reply exactly: "{not_found}"
+Respond in {language}. Keep the answer short.
+"""
+
+_MAX_HISTORY_REPORTS = 12
+_MAX_HISTORY_TURNS = 6
 
 
 class LLMUnavailable(RuntimeError):
@@ -198,3 +223,61 @@ def answer(results: list[TestResult], question: str, language: str) -> tuple[str
     except LLMUnavailable as exc:
         log.info("Using fallback answer: %s", exc)
         return fallback_answer(results, question, language), "fallback"
+
+
+# ---------- history-wide chatbot ----------
+
+
+def _confirmed(reports: list[Report]) -> list[Report]:
+    ordered = sorted(reports, key=lambda r: (r.report_date, r.report_id))
+    return [r for r in ordered if r.verified and r.results][-_MAX_HISTORY_REPORTS:]
+
+
+def history_context(reports: list[Report]) -> str:
+    """PII-scrubbed JSON of the user's confirmed reports, oldest first (most recent 12)."""
+    rows = [
+        {"report_date": r.report_date.isoformat(), "tests": json.loads(context_json(r.results))}
+        for r in _confirmed(reports)
+    ]
+    return json.dumps(rows, ensure_ascii=False, indent=1)
+
+
+def fallback_history_answer(reports: list[Report], question: str, language: str) -> str:
+    q = question.casefold()
+    q_tokens = _tokens(question)
+    lines: list[str] = []
+    for rep in _confirmed(reports):
+        for r in rep.results:
+            name_tokens = _tokens(r.test_name)
+            if r.test_name.casefold() in q or (name_tokens and name_tokens <= q_tokens):
+                dated = i18n_summary.DATED_LINE[language]
+                lines.append(dated.format(date=rep.report_date, line=_value_sentence(r, language)))
+    if not lines:
+        return i18n.NOT_IN_REPORT[language]
+    return _with_disclaimer("\n".join(f"- {line}" for line in lines), language)
+
+
+def answer_history(
+    reports: list[Report], question: str, turns: list[tuple[str, str]], language: str
+) -> tuple[str, Source]:
+    """Chat answer grounded in all of a user's confirmed reports plus the recent conversation."""
+    if not _confirmed(reports):
+        return i18n.NOT_IN_REPORT[language], "fallback"
+    question = scrub_pii(question)
+    context = history_context(reports)
+    recent = [(role, scrub_pii(text)) for role, text in turns[-_MAX_HISTORY_TURNS:]]
+    conversation = "\n".join(f"{role}: {text}" for role, text in recent) or "(none)"
+    prompt = HISTORY_QA_PROMPT.format(
+        context=context, conversation=conversation, question=question,
+        not_found=i18n.NOT_IN_REPORT[language], language=i18n.LANGUAGE_NAMES[language],
+    )  # fmt: skip
+    try:
+        # numbers from the user's own wording and earlier turns may be echoed back
+        allowed = " ".join([context, question, conversation])
+        text = _guarded(prompt, allowed, extra_allowed=20)
+        if text.strip() == i18n.NOT_IN_REPORT[language]:
+            return text.strip(), "ai"
+        return _with_disclaimer(text, language), "ai"
+    except LLMUnavailable as exc:
+        log.info("Using fallback history answer: %s", exc)
+        return fallback_history_answer(reports, question, language), "fallback"

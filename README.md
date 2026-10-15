@@ -26,6 +26,20 @@ the image to **Google Gemini vision** (needs `GEMINI_API_KEY`). Safeguards:
   values usually show "Can't compare".
 - The raw image is deleted after reading. Formats: PDF, JPG, PNG, WebP.
 
+## History, short summary and chatbot
+
+- Every confirmed report is stored per client (SQLite). The **History** tab shows a short, deterministic summary
+  (how many tests are within/above/below the report's own ranges, and what changed since the previous reading).
+- Each report also shows an **At a glance** summary above the table. No AI is used for these summaries.
+- The **Chatbot** tab answers questions about *all* of a client's confirmed reports (for example "How did my HbA1c
+  change?"); chat turns are stored and can be cleared. Answers are checked by the same guardrails and fall back to a
+  template answer if the model is unavailable. A "This report only" mode is also available.
+
+## Docs
+
+`docs/` has the project report, diagrams (Mermaid), panel Q&A, test report and a parsing-accuracy write-up
+(`uv run python -m scripts.accuracy`; synthetic data only). `requirements.txt` is exported from `uv.lock`.
+
 ## Setup (Windows / PowerShell)
 
 ```powershell

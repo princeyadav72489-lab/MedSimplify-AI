@@ -42,10 +42,31 @@ def _num(text: str) -> float:
     return float(text.replace(",", ""))
 
 
+_RESPACE_RULES = [
+    # camelCase glue from OCR: "GlucoseFasting" -> "Glucose Fasting" (keeps HbA1c, uIU/mL intact)
+    (re.compile(r"(?<=[a-z])(?=[A-Z][a-z])"), " "),
+    # a name/unit glued to a value: "SGPT72", "mL0.4", "mg/dL13", "%4-5"
+    (re.compile(r"(?<=[A-Za-z%/])(?=\d+\.\d|\d{2,}|\d+\s*[-–<>])"), " "),
+    # a value glued to its unit: "7.2%", "126mg/dL" (not the digit inside HbA1c)
+    (re.compile(r"(?<![A-Za-z\d.^])(\d+(?:\.\d+)?)(?=[A-Za-z%µμ<>])"), r"\g<1> "),
+]
+
+
+def _respace(line: str) -> str:
+    """Re-insert spaces OCR engines sometimes drop. Only used when a line fails to parse as is."""
+    for pattern, repl in _RESPACE_RULES:
+        line = pattern.sub(repl, line)
+    return " ".join(line.split())
+
+
 def parse_line(line: str) -> ParsedResult | None:
     line = " ".join(line.split())
     if not line:
         return None
+    return _parse_spaced(line) or _parse_spaced(_respace(line))
+
+
+def _parse_spaced(line: str) -> ParsedResult | None:
     rm = _RANGE_RE.search(line)
     if not rm:
         return None

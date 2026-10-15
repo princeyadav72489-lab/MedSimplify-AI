@@ -173,6 +173,12 @@ def report_tab() -> None:
             f"medsimplify-{a['report_date']}.txt",
             width="stretch",
         )
+        if a.get("short_summary"):
+            st.markdown(
+                f"<div class='card glance'><h3>{html.escape(t(lang(), 'short_summary_title'))}</h3>"
+                f"<p>{html.escape(a['short_summary'])}</p></div>",
+                unsafe_allow_html=True,
+            )
         view.summary_cards(results, lang())
         view.results_table(results, lang())
 
@@ -208,9 +214,39 @@ def report_tab() -> None:
         st.rerun()
 
 
+def history_chat() -> None:
+    """Chatbot over all of the user's confirmed reports; turns are stored in the backend."""
+    uid = S.user["user_id"]
+    st.caption(t(lang(), "chat_all_hint"))
+    if st.button(t(lang(), "chat_clear"), key="chat_clear"):
+        api.clear_chat(uid)
+        st.rerun()
+    for m in api.chat_history(uid):
+        with st.chat_message(m["role"]):
+            st.write(m["text"])
+    if question := st.chat_input(t(lang(), "chat_all_placeholder"), key="chat_all_input"):
+        with st.chat_message("user"):
+            st.write(question)
+        with st.chat_message("assistant"), st.spinner(t(lang(), "thinking")):
+            try:
+                st.write(api.chat(uid, question, lang())["answer"])
+            except api.ApiError as exc:
+                st.write(f"⚠️ {exc}")
+
+
 def ask_tab() -> None:
     a = S.analysis
     st.markdown(f"#### {t(lang(), 'ask_title')}")
+    scope = st.radio(
+        "scope",
+        ["all", "one"],
+        format_func=lambda s: t(lang(), f"chat_scope_{s}"),
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+    if scope == "all":
+        history_chat()
+        return
     st.caption(t(lang(), "ask_hint"))
     if a is None or not a["results"]:
         st.info(t(lang(), "ask_first"))
@@ -233,6 +269,34 @@ def ask_tab() -> None:
                 answer = f"⚠️ {exc}"
             st.write(answer)
         history.append(("assistant", answer))
+
+
+def history_tab() -> None:
+    st.markdown(f"#### {t(lang(), 'history_title')}")
+    ov = api.overview(S.user["user_id"], lang())
+    if not ov["tests"]:
+        st.info(t(lang(), "history_empty"))
+        return
+    st.markdown(
+        f"<div class='card glance'><h3>{html.escape(t(lang(), 'short_summary_title'))}</h3>"
+        f"<p>{html.escape(ov['summary'])}</p></div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(f"##### {t(lang(), 'history_tests_title')}")
+    st.dataframe(
+        [
+            {
+                t(lang(), "col_test"): c["test_name"],
+                t(lang(), "col_latest"): f"{c['latest_value']:g} {c['unit'] or ''}".strip(),
+                t(lang(), "col_previous"): "—" if c["previous_value"] is None
+                else f"{c['previous_value']:g}",
+                t(lang(), "col_change"): t(lang(), f"chg_{c['change']}"),
+                t(lang(), "col_date"): c["latest_date"],
+            }
+            for c in ov["tests"]
+        ],
+        hide_index=True, width="stretch",
+    )  # fmt: skip
 
 
 def trends_tab() -> None:
@@ -260,13 +324,20 @@ def main() -> None:
         else:
             if S.analysis and S.analysis["language"] != lang():
                 run_analysis(S.analysis["report_id"])  # explanation is cached per language
-            tab_r, tab_a, tab_t = st.tabs(
-                [t(lang(), "tab_report"), t(lang(), "tab_ask"), t(lang(), "tab_trends")]
+            tab_r, tab_a, tab_h, tab_t = st.tabs(
+                [
+                    t(lang(), "tab_report"),
+                    t(lang(), "tab_chat"),
+                    t(lang(), "tab_history"),
+                    t(lang(), "tab_trends"),
+                ]
             )
             with tab_r:
                 report_tab()
             with tab_a:
                 ask_tab()
+            with tab_h:
+                history_tab()
             with tab_t:
                 trends_tab()
     except api.BackendDown:
